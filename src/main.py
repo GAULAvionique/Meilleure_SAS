@@ -44,10 +44,6 @@ from lib.cli import configure_args
 OpenGL.USE_ACCELERATE = False
 pg.setConfigOption('useOpenGL', True)
 
-if platform.system() == 'Linux':
-    os.environ["QT_QPA_PLATFORM"] = "xcb"
-os.environ["MESA_GL_VERSION_OVERRIDE"] = "3.3"
-
 
 fmt = QtGui.QSurfaceFormat()
 fmt.setRenderableType(QtGui.QSurfaceFormat.RenderableType.OpenGL)
@@ -123,7 +119,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
     # Création de l'interface
-    QtGui.QSurfaceFormat.setDefaultFormat(QtGui.QSurfaceFormat())
+    # QtGui.QSurfaceFormat.setDefaultFormat(QtGui.QSurfaceFormat())
 
     app = QApplication([])
     apply_stylesheet(app, theme="dark_red.xml")
