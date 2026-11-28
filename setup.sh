@@ -13,58 +13,56 @@ dev=false
 check=false
 for arg in "$@"; do
 	case "$arg" in
-		--dev)     		dev=true ;;
-		-C|--check)   check=true;;
-		-h|--help) echo "usage: $0 [--dev]"; exit 0 ;;
-		*)         echo "unknown option: $arg" >&2; exit 2 ;;
+		--dev)        dev=true ;;
+		-C|--check)   check=true ;;
+		-h|--help)    echo "usage: $0 [--dev] [-C|--check]"; exit 0 ;;
+		*)            echo "unknown option: $arg" >&2; exit 2 ;;
 	esac
 done
 
 pin=$(tr -d '[:space:]' < .python-version)
 
 ## checks the venv
-# checks if venv exists
+venv_ok=false
 if [[ -d .venv ]]; then
-
-	# the python binary at the pinned version is in the venv
-	if [[ -x ".venv/bin/python$pin" ]]; then
-
-		# the python binary sucessfully runs
-		if ".venv/bin/python$pin" -c 'pass' 2>/dev/null; then
-			echo "python$pin is properly installed"
-		else
-			echo "python$pin fails to start properly"
-			exit 78   # not sure of the exit code to put here
-		fi
-
-	# the pinned version of the binary is not found
+	# the pinned python is in the venv and starts
+	if [[ -x ".venv/bin/python$pin" ]] && ".venv/bin/python$pin" -c 'pass' 2>/dev/null; then
+		echo "python$pin is properly installed"
+		venv_ok=true
 	else
-		echo "python$pin not found in .venv"
-
-		if $check; then
-			echo "--check flag detected, skipping venv installation"
-			exit 78
-		fi
-
-		echo "removing current venv..."
-		rm -rf .venv
+		echo "python$pin missing or broken in .venv"
 	fi
-
+else
+	echo "no .venv found"
 fi
 
-
-# sets the venv
-if "python$pin" -c 'pass' >/dev/null 2>&1; then
-	"python$pin" -m venv .venv
-elif command -v mise >/dev/null 2>&1; then
-  mise install "python@$pin"
-	mise exec "python@$pin" -- python3 -m venv .venv
+# --check only reports, it never builds or installs
+if $check; then
+	if $venv_ok; then
+		exit 0
+	fi
+	exit 78
 fi
 
+## builds the venv, only when it isn't usable
+if ! $venv_ok; then
+	echo "building .venv..."
+	rm -rf .venv
+	if "python$pin" -c 'pass' >/dev/null 2>&1; then
+		"python$pin" -m venv .venv
+	elif command -v mise >/dev/null 2>&1; then
+		mise install "python@$pin"
+		mise exec "python@$pin" -- python -m venv .venv
+	else
+		echo "python$pin not found, and mise isn't available to install it" >&2
+		exit 69
+	fi
+fi
+
+## installs dependencies, every run, so changes to the requirements files get picked up
+echo "Installing dependencies..."
+.venv/bin/python -m pip install -r requirements.txt
 if $dev; then
 	echo "Installing dev dependencies..."
 	.venv/bin/python -m pip install -r requirements-dev.txt
-else
-	# Installs basic stuff
-	.venv/bin/python -m pip install -r requirements.txt
 fi
