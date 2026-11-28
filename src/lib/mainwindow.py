@@ -1,6 +1,6 @@
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QGroupBox,
-    QScrollArea, QSizePolicy,
+    QScrollArea, QSizePolicy, QMainWindow, QTabWidget,
 )
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QPixmap, QPainter, QColor, QPen, QFont
@@ -11,7 +11,7 @@ import os
 from pathlib import Path
 from .config import ACC_MIN, ACC_MAX, ALT_MAX, GRAPHS_REFRESH_RATE, MAX_GRAPH_POINTS, VEL_MAX, VEL_MIN
 
-BASE_DIR = Path(__file__).resolve().parent
+BASE_DIR = Path(__file__).resolve().parents[1]
 
 
 class Header(QWidget):
@@ -662,3 +662,35 @@ class PageBelle(QWidget):
 
         self.graph_alt.setXRange(self._time_data[0], self._x_max, padding=0)
         self.graph_vel_acc.setXRange(self._time_data[0], self._x_max, padding=0)
+
+class MyWindow(QMainWindow):
+    """
+    GAUL's SAS window class
+    """
+    def __init__(self):
+        super().__init__()
+        obj_path = str(BASE_DIR / 'assets' / 'fusee.obj')
+
+        self.showFullScreen()
+        #self.setFixedSize(1280, 720)
+
+        self.page_booster = PageDonnees()
+        self.page_sustainer = PageDonnees()
+        self.page_belle_booster   = PageBelle(obj_path)
+        self.page_belle_sustainer = PageBelle(obj_path)
+
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self.page_booster, "Booster (Données)")
+        self.tabs.addTab(self.page_sustainer, "Sustainer (Données)")
+        self.tabs.addTab(self.page_belle_booster,   "Booster")
+        self.tabs.addTab(self.page_belle_sustainer, "Sustainer")
+
+        container = QWidget()
+        layout = QVBoxLayout()
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(Header("Ground Station"))
+        layout.addWidget(self.tabs)
+        container.setLayout(layout)
+
+        self.setCentralWidget(container)
