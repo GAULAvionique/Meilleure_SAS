@@ -8,4 +8,4 @@ PyOpenGL_accelerate
 pyserial
 
 # needed for TelemetryServer comms
-jsonschema
+jsonschema >= 4.26.0;

@@ -1,12 +1,10 @@
 """
 The module for the management of data across the process.
-It translates SQL lines into python objects.
 It translates python objects into json and json into python objects.
 """
 
 import json
-from collections.abc import Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
@@ -35,13 +33,21 @@ _SERVER_MESSAGES = {
 
 class ProtocolError(SASError):
     """
-    A client sent something that just don't work.
-    Never fatal, just a reply saying it was wrong.
+    The client received something that just don't work.
     Code 76 represents EX_PROTOCOL in sysexits.h
     """
     # In truth, the error will likely never reach main
-    # becaue it will probably be handled by the thread
+    # because it will probably be handled by the thread
+    # Typo is intentional, btw
     exit_code = 76
+
+class ProtocolVersionError(ProtocolError):
+    """
+    The server speaks a protocol that the SAS does not. Meaning reconnecting will
+    not fix the issue.
+    """
+    # This one will likely force the process to exit
+    # TODO though it remains open-ended, depending on the mood
 
 @dataclass(frozen=True, slots=True)
 class Data:
@@ -52,14 +58,6 @@ class Data:
     t_ms: int
     stage: str | None
     values: dict[str, float | bool | str] | None
-
-@dataclass(frozen=True, slots=True)
-class Get:
-    """
-    A client request for data in the interval [from_n, to_n[
-    """
-    from_n: int
-    to_n: int
 
 @dataclass(frozen=True, slots=True)
 class Hello:
@@ -87,11 +85,13 @@ def decode(line: bytes) -> Hello | list[Data] | Error:
     except (UnicodeDecodeError, json.JSONDecodeError) as e:
         raise ProtocolError(f"not valid JSON: {e}") from e
 
-    validator = _SERVER_MESSAGES.get(message.get("type")) if isinstance(message, dict) else None
+    # attempts to get a working validator for the type in the json
+    msg_type = message.get("type") if isinstance(message, dict) else None
+    validator = _SERVER_MESSAGES.get(msg_type)
     if validator is None:
-        raise ProtocolError("Invalid message field")
+        raise ProtocolError(f"Unknown message type: {msg_type!r}")
 
-    errors = [e.message for e in validator.iter_errors(message)]
+    errors = [f"{e.json_path}: {e.message}" for e in validator.iter_errors(message)]
     if errors:
         raise ProtocolError("; ".join(errors))
 
@@ -102,7 +102,8 @@ def decode(line: bytes) -> Hello | list[Data] | Error:
             return [Data(**entry) for entry in message["data"]]
         case "error":
             return Error(message["code"], message["detail"])
-        case _: raise ProtocolError(f"unhandled type {message['type']}")
+        case _:
+            raise ProtocolError(f"unhandled type {message['type']}")
 
 
 def _encode(message:dict) -> bytes:
@@ -111,27 +112,8 @@ def _encode(message:dict) -> bytes:
     """
     return json.dumps(message, separators=(",", ":"), allow_nan=False).encode("utf-8") + b"\n"
 
-def encode_samples(entries: Sequence[Data]) -> bytes:
+def encode_get(from_n: int, to_n: int) -> bytes:
     """
-    Encodes samples into bytes.
+    Encodes a get request into json.
     """
-    return _encode({"type": "samples", "data": [asdict(d) for d in entries]})
-
-def encode_hello(session: str, fields: dict[str, str | None]):
-    """
-    Encodes the hello message sent to all clients on first connection.
-
-    Session is a single timestamp that covers all restarts the server may have had.
-    It differentiates sessions so that a single launch is not spread across multiple sessions.
-
-    Fields are key-value entries that match the telemetry sent by 'samples'.
-    Where 'key' is the name, 'value' is the unit.
-
-    For example, a field named 'altitude' would have the 'm' unit, for meters.
-    The list of fields should be generated at boot using the schema for the session's SQL DB.
-    """
-    return _encode({"type": "hello", "protocol": PROTOCOL_VERSION, "session": session, "fields": fields})
-
-def encode_error(code: str, detail: str) -> bytes:
-    """An 'error' message, sent to the one client that caused it."""
-    return _encode({"type": "error", "code": code, "detail": detail})
+    return _encode({"type": "get", "from_n": from_n, "to_n": to_n})
