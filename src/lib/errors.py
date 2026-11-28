@@ -4,9 +4,9 @@ Error module
 
 class SASError(Exception):
     """
-    Basic SAS error class for anything that can reasonably be handled
+    Basic SAS error class for anything that can reasonably be handled.
     """
-    exit_code: 1
+    exit_code: int = 1
 
 class ConfigError(SASError):
     """
